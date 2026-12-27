@@ -1,0 +1,47 @@
+name: Vérifier
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --release
+      - run: cargo build --release
+      # Un jeu libre, fabriqué sur place : aucune ROM du commerce ici.
+      - run: python tests/essai.py target/release/snes-recomp.exe
+      - name: Fenêtre
+        shell: bash
+        run: |
+          python tests/essai.py jeu ../essai.sfc
+          for f in '0 sync card' '1 sync card' '3 sync card'; do echo "== filtre $f"; target/release/snes-recomp.exe --window ../essai.sfc 600 $f | tee f.txt; grep -q 'filtre_carte=true' f.txt; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: snes-recomp
+          path: |
+            target/release/snes-recomp.exe
+            LISEZMOI.md
+            README.en.md
+            LICENCES.txt
+            LICENSE
+          retention-days: 14
+  linux:
+    # An old system: what is built there runs on the newer ones.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -qy libsdl2-2.0-0 libcurl4 libwebp7 libarchive-tools libgl1-mesa-dri xvfb
+      - run: SDL_AUDIODRIVER=dummy xvfb-run -s "-screen 0 1280x720x24" cargo test --release --no-fail-fast
+        env: { CARGO_PROFILE_RELEASE_LTO: "false", CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16" }
+      - run: cargo test --release the_real_network -- --ignored
+        env: { CARGO_PROFILE_RELEASE_LTO: "false", CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16" }
+      - run: ./livraison-linux.sh
+      - run: SDL_AUDIODRIVER=dummy xvfb-run -s "-screen 0 1280x720x24" python3 tests/essai.py dist/snes-recomp-linux-x64/snes-recomp
+      - uses: actions/upload-artifact@v4
+        with: { name: snes-recomp-linux, path: "dist/*.tar.gz" }
