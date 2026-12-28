@@ -711,7 +711,8 @@ unsafe fn play(w: &mut Window, cfg: &mut Config, c: &mut Console, e: &Entry, on:
     let mut stale = 0xFFFF;
     // Pictures shown for each one played, and whether the player asks for them one by one.
     let (mut slow, mut single) = (1u32, false);
-    let mut was_front = false;
+    // Pictures in a row with the window in front: it may lose its place for an instant while it takes the whole screen.
+    let mut fronted = 0u32;
     // Times the buttons went to the game: those that repeat are down two times in four, in slow motion too.
     let mut given = 0u32;
     w.due = Instant::now();
@@ -806,8 +807,8 @@ unsafe fn play(w: &mut Window, cfg: &mut Config, c: &mut Console, e: &Entry, on:
         // Escape, or Select and Start together on the pad.
         let both = w.pad.now[0] & (PAD_SELECT | PAD_START) == PAD_SELECT | PAD_START;
         // So does another window coming in front, if asked for.
-        let left = was_front && !front && cfg.rest;
-        was_front = front;
+        let left = fronted >= 60 && !front && cfg.rest;
+        fronted = if front { fronted.saturating_add(1) } else { 0 };
         if left || w.input.back || w.input.toggle && free(0x70) || both && !combo { w.held = played(w.pad.now[0], &Tune::default(), 0); w.effect = None; w.sight(false); w.note.1 = 0; behind.0 = None; clock.rest(); w.voice = crate::menu::opening(RATE); pause = Some(Pause::new(title.clone(), if cfg.covers { format!("0/{}", e.name) } else { String::new() }, slots(title), slot, cfg, both)); }
         combo = both;
         if !back && !fast && (single && !one || !single && tick % slow != 0) {
